@@ -51,8 +51,7 @@ where
 
         // this new string is too large to fit into our inline buffer, so heap allocate the rest
         if bytes_len + curr_len > MAX_SIZE {
-            let (min_remaining, _) = iter.size_hint();
-            let mut string = String::with_capacity(bytes_len + curr_len + min_remaining);
+            let mut string = String::with_capacity(curr_len + bytes_len);
 
             // push existing strings onto the heap
             // SAFETY: `inline_buf` has been filled with `&str`s which are valid UTF-8
@@ -165,6 +164,30 @@ mod tests {
 
         assert_eq!(repr.as_str(), "helloworld");
         assert!(!repr.is_heap_allocated());
+    }
+
+    #[test]
+    fn string_iter_ignores_size_hint_on_heap_transition() {
+        struct HugeHint<I>(I);
+
+        impl<I: Iterator> Iterator for HugeHint<I> {
+            type Item = I::Item;
+
+            fn next(&mut self) -> Option<Self::Item> {
+                self.0.next()
+            }
+
+            fn size_hint(&self) -> (usize, Option<usize>) {
+                (usize::MAX, None)
+            }
+        }
+
+        let middle = "x".repeat(super::MAX_SIZE + 1);
+        let expected = format!("pre{middle}post");
+        let fragments = [String::from("pre"), middle, String::from("post")];
+        let result: crate::CompactString = HugeHint(fragments.into_iter()).collect();
+
+        assert_eq!(result.as_str(), expected);
     }
 
     #[test]

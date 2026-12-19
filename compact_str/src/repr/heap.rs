@@ -439,7 +439,8 @@ mod heap_capacity {
 
     #[repr(C)]
     struct HeapBufferInnerHeapCapacity {
-        capacity: usize,
+        // Keep alignment at one byte so String can reuse the allocation without padding.
+        capacity: [u8; core::mem::size_of::<usize>()],
         buffer: StrBuffer,
     }
 

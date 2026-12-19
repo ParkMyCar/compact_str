@@ -215,12 +215,21 @@ impl Repr {
     pub(crate) fn into_string(self) -> String {
         #[cold]
         fn into_string_heap(this: HeapBuffer) -> String {
-            // SAFETY: We know pointer is valid for `length` bytes
-            let slice = unsafe { core::slice::from_raw_parts(this.ptr.as_ptr(), this.len) };
-            // SAFETY: A `Repr` contains valid UTF-8
-            let s = unsafe { core::str::from_utf8_unchecked(slice) };
+            let prefix = mem::size_of::<usize>();
+            let capacity = this.capacity() + prefix;
+            let this = mem::ManuallyDrop::new(this);
+            let data = this.ptr.as_ptr();
 
-            String::from(s)
+            // SAFETY: The heap capacity prefix immediately precedes `data`. The global
+            // allocator allocated exactly `capacity` bytes with alignment 1 and no padding.
+            // Both ranges fit because `len` excludes the prefix and fits in the data buffer.
+            // `copy` permits overlap and preserves the initialized UTF-8 bytes. ManuallyDrop
+            // leaves the resulting String as the sole owner of the allocation.
+            unsafe {
+                let base = data.sub(prefix);
+                ptr::copy(data, base, this.len);
+                String::from_raw_parts(base, this.len, capacity)
+            }
         }
 
         if self.is_heap_allocated() {

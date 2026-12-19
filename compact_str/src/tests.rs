@@ -1069,30 +1069,29 @@ fn test_into_string_large_string_with_excess_capacity() {
 
 #[test]
 fn test_into_string_where_32_bit_capacity_is_on_heap() {
-    let buf = vec![b'a'; SIXTEEN_MB - 1];
-    // SAFETY: `buf` is filled with ASCII `a`s.
-    // This primarily speeds up miri, as we don't need to check every byte
-    // in the input buffer
-    let string = unsafe { String::from_utf8_unchecked(buf) };
-
+    let text = "A café in 東京 🦀 with spare capacity";
+    let mut string = String::with_capacity(SIXTEEN_MB + text.len());
+    string.push_str(text);
     let str_addr = string.as_ptr();
     let str_len = string.len();
     let str_cap = string.capacity();
 
-    let compact = CompactString::from(string);
+    let mut compact = CompactString::from(string);
+    // On 32-bit targets, converting from String can discard the spare capacity.
+    compact.reserve(SIXTEEN_MB);
+    let compact_addr = compact.as_ptr();
+    let compact_cap = compact.capacity();
     let new_string = String::from(compact);
-    let new_str_addr = new_string.as_ptr();
-    let new_str_len = new_string.len();
-    let new_str_cap = new_string.capacity();
 
-    assert_eq!(str_len, new_str_len);
-
+    assert_eq!(new_string.len(), str_len);
+    assert_eq!(new_string, text);
     if cfg!(target_pointer_width = "64") {
-        assert_eq!(str_addr, new_str_addr);
-        assert_eq!(str_cap, new_str_cap);
+        assert_eq!(str_addr, new_string.as_ptr());
+        assert_eq!(str_cap, new_string.capacity());
     } else {
-        assert_eq!(&new_string.as_bytes()[0..10], b"aaaaaaaaaa");
-        assert_eq!(str_len, new_str_cap);
+        let prefix = core::mem::size_of::<usize>();
+        assert_eq!(compact_addr.wrapping_sub(prefix), new_string.as_ptr());
+        assert_eq!(compact_cap + prefix, new_string.capacity());
     }
 }
 

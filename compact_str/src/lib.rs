@@ -803,6 +803,17 @@ impl CompactString {
     /// # Safety
     /// * `new_len` must be less than or equal to `capacity()`
     /// * The elements at `old_len..new_len` must be initialized
+    /// * The bytes in `0..new_len` must form valid UTF-8.
+    ///
+    /// # Examples
+    /// ```
+    /// use compact_str::CompactString;
+    ///
+    /// let mut text = CompactString::from("café!");
+    /// // SAFETY: The first five bytes are initialized and end on a character boundary.
+    /// unsafe { text.set_len(5) };
+    /// assert_eq!(text.as_str(), "café");
+    /// ```
     #[inline]
     pub unsafe fn set_len(&mut self, new_len: usize) {
         self.0.set_len(new_len)
